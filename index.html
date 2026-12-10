@@ -1,201 +1,23 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>Drift Legends 3D</title>
-<link rel="stylesheet" href="style.css">
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js"
-  }
-}
-</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Drift Legends 3D</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js"}}</script>
 </head>
 <body>
-<div id="game">
-<canvas id="world"></canvas>
-
-<header class="topbar">
-  <div class="logo">DRIFT <span>LEGENDS</span><small>3D RACING</small></div>
-  <div class="wallet">🪙 <b id="coins">0</b></div>
-</header>
-
-<main id="mainMenu" class="screen">
-  <div class="hero">
-    <p class="eyebrow">THE ROAD IS YOURS</p>
-    <h1>DRIFT<br><span>LEGENDS</span></h1>
-    <p class="subtitle">Почувствуй скорость. Покори дорогу.</p>
-    <button class="primary" id="playBtn">НАЧАТЬ ИГРУ →</button>
-    <div class="menu-buttons">
-      <button data-screen="garageScreen">ГАРАЖ</button>
-      <button data-screen="trackScreen">ТРАССЫ</button>
-      <button data-screen="recordsScreen">РЕКОРДЫ</button>
-      <button data-screen="settingsScreen">НАСТРОЙКИ</button>
-    </div>
-  </div>
-  <div class="version">3D EDITION · WEB BUILD</div>
-</main>
-
-<section id="garageScreen" class="screen hidden">
-  <div class="panel">
-    <button class="back">← НАЗАД</button>
-    <p class="eyebrow">YOUR COLLECTION</p>
-    <h2>ГАРАЖ</h2>
-    <div class="garage-preview">
-      <div id="garageHint">Объёмная модель автомобиля</div>
-      <div class="garage-arrows">
-        <button id="prevCar">‹</button>
-        <div><b id="carName">Street Coupe</b><small id="carPrice"></small></div>
-        <button id="nextCar">›</button>
-      </div>
-    </div>
-    <div class="car-stats" id="carStats"></div>
-    <button class="primary wide" id="buyCar">ВЫБРАТЬ МАШИНУ</button>
-    <div class="tuning">
-      <h3>ТЮНИНГ</h3>
-      <div class="tune-row">
-        <label>Цвет кузова</label>
-        <input type="color" id="paint" value="#e83b32">
-      </div>
-      <div class="tune-row">
-        <label>Спойлер</label>
-        <select id="spoiler">
-          <option value="0">Без спойлера</option>
-          <option value="1">Спортивный</option>
-          <option value="2">Большое антикрыло</option>
-        </select>
-      </div>
-      <div class="tune-row">
-        <label>Обвес</label>
-        <select id="bodykit">
-          <option value="0">Стандартный</option>
-          <option value="1">Street</option>
-          <option value="2">Racing</option>
-        </select>
-      </div>
-      <div class="tune-row">
-        <label>Диски</label>
-        <select id="wheels">
-          <option value="0">Стандартные</option>
-          <option value="1">Sport</option>
-          <option value="2">Racing</option>
-        </select>
-      </div>
-      <button class="secondary wide" id="saveTune">ПРИМЕНИТЬ ТЮНИНГ</button>
-    </div>
-  </div>
-</section>
-
-<section id="trackScreen" class="screen hidden">
-  <div class="panel">
-    <button class="back">← НАЗАД</button>
-    <p class="eyebrow">CHOOSE YOUR WORLD</p>
-    <h2>ВЫБОР ТРАССЫ</h2>
-    <div id="trackList" class="track-list"></div>
-    <button class="primary wide" id="trackPlay">ВЫБРАТЬ РЕЖИМ</button>
-  </div>
-</section>
-
-<section id="recordsScreen" class="screen hidden">
-  <div class="panel">
-    <button class="back">← НАЗАД</button>
-    <p class="eyebrow">YOUR RESULTS</p>
-    <h2>РЕКОРДЫ</h2>
-    <div class="record-card"><span>Лучший результат</span><b id="bestScore">0</b></div>
-    <div class="record-card"><span>Максимальная дистанция</span><b id="bestDistance">0 м</b></div>
-    <div class="record-card"><span>Всего заработано монет</span><b id="totalEarned">0</b></div>
-    <div class="record-card"><span>Обгоны</span><b id="totalOvertakes">0</b></div>
-  </div>
-</section>
-
-<section id="settingsScreen" class="screen hidden">
-  <div class="panel">
-    <button class="back">← НАЗАД</button>
-    <p class="eyebrow">MAKE IT YOURS</p>
-    <h2>НАСТРОЙКИ</h2>
-    <div class="tune-row">
-      <label>Тема меню</label>
-      <select id="theme">
-        <option value="dark">Тёмная</option>
-        <option value="light">Светлая</option>
-        <option value="blue">Синяя</option>
-        <option value="purple">Фиолетовая</option>
-      </select>
-    </div>
-    <div class="tune-row">
-      <label>Графика</label>
-      <select id="quality">
-        <option value="high">Высокая</option>
-        <option value="medium">Средняя</option>
-        <option value="low">Низкая</option>
-      </select>
-    </div>
-    <button class="secondary wide" id="saveSettings">СОХРАНИТЬ</button>
-  </div>
-</section>
-
-<section id="modeScreen" class="screen hidden">
-  <div class="panel">
-    <button class="back">← НАЗАД</button>
-    <p class="eyebrow">SELECT GAME MODE</p>
-    <h2>РЕЖИМ ИГРЫ</h2>
-    <button class="mode-card" data-mode="endless">
-      <b>БЕСКОНЕЧНЫЙ ЗАЕЗД</b>
-      <span>Едь как можно дальше и избегай аварий.</span>
-    </button>
-    <button class="mode-card" data-mode="time">
-      <b>ЗАЕЗД НА ВРЕМЯ</b>
-      <span>Набери максимум очков за 90 секунд.</span>
-    </button>
-  </div>
-</section>
-
-<section id="gameHUD" class="hidden">
-  <div class="hud-top">
-    <div><small>СКОРОСТЬ</small><b><span id="speed">0</span> <small>КМ/Ч</small></b></div>
-    <div><small>СЧЁТ</small><b id="score">0</b></div>
-    <div><small>МОНЕТЫ</small><b>🪙 <span id="runCoins">0</span></b></div>
-    <div><small>ДИСТАНЦИЯ</small><b id="distance">0 м</b></div>
-    <button id="pauseBtn">Ⅱ</button>
-  </div>
-  <div id="levelLabel">УРОВЕНЬ 1</div>
-  <div id="timerLabel" class="hidden">90</div>
-  <div class="controls">
-    <div class="steering">
-      <button id="leftBtn">←</button>
-      <button id="rightBtn">→</button>
-    </div>
-    <div class="pedals">
-      <button id="brakeBtn">ТОРМОЗ</button>
-      <button id="gasBtn" class="gas">ГАЗ</button>
-    </div>
-  </div>
-</section>
-
-<section id="pauseScreen" class="screen hidden">
-  <div class="panel center">
-    <h2>ПАУЗА</h2>
-    <button class="primary wide" id="resumeBtn">ПРОДОЛЖИТЬ</button>
-    <button class="secondary wide" id="quitBtn">В МЕНЮ</button>
-  </div>
-</section>
-
-<section id="resultScreen" class="screen hidden">
-  <div class="panel center">
-    <p class="eyebrow">RACE FINISHED</p>
-    <h2 id="resultTitle">ЗАЕЗД ОКОНЧЕН</h2>
-    <div class="result-score" id="finalScore">0</div>
-    <p id="resultInfo"></p>
-    <button class="primary wide" id="againBtn">ЕЩЁ РАЗ</button>
-    <button class="secondary wide" id="menuBtn">В ГЛАВНОЕ МЕНЮ</button>
-  </div>
-</section>
-
-<div id="toast"></div>
-</div>
-<script type="module" src="game.js"></script>
-</body>
-</html>
+<div id="game"><canvas id="world"></canvas>
+<header class="topbar"><div class="logo">DRIFT <span>LEGENDS</span><small>3D RACING</small></div><div class="wallet">🪙 <b id="coins">0</b></div></header>
+<main id="mainMenu" class="screen"><div class="hero"><p class="eyebrow">THE ROAD IS YOURS</p><h1>DRIFT<br><span>LEGENDS</span></h1><p class="subtitle">Почувствуй скорость. Покори дорогу.</p><button class="primary" id="playBtn">НАЧАТЬ ИГРУ <span>→</span></button><div class="menu-buttons"><button data-screen="garageScreen">ГАРАЖ</button><button data-screen="trackScreen">ТРАССЫ</button><button data-screen="recordsScreen">РЕКОРДЫ</button><button data-screen="settingsScreen">НАСТРОЙКИ</button></div></div><div class="version">3D EDITION · WEB BUILD</div></main>
+<section id="garageScreen" class="screen hidden"><div class="panel"><button class="back">← НАЗАД</button><p class="eyebrow">YOUR COLLECTION</p><h2>ГАРАЖ</h2><div class="garage-preview"><div id="garageHint">Поворачивай машину, чтобы осмотреть её</div><div class="garage-arrows"><button id="prevCar">‹</button><div><b id="carName">Street Coupe</b><small id="carPrice"></small></div><button id="nextCar">›</button></div></div><div class="car-stats" id="carStats"></div><button class="primary wide" id="buyCar">ВЫБРАТЬ МАШИНУ</button><div class="tuning"><h3>ТЮНИНГ</h3><div class="tune-row"><label>Цвет кузова</label><input type="color" id="paint" value="#e83b32"></div><div class="tune-row"><label>Спойлер</label><select id="spoiler"><option value="0">Без спойлера</option><option value="1">Спортивный · 700 🪙</option><option value="2">Большое антикрыло · 1600 🪙</option></select></div><div class="tune-row"><label>Обвес</label><select id="bodykit"><option value="0">Стандартный</option><option value="1">Street · 900 🪙</option><option value="2">Racing · 1900 🪙</option></select></div><div class="tune-row"><label>Диски</label><select id="wheels"><option value="0">Стандартные</option><option value="1">Sport · 600 🪙</option><option value="2">Racing · 1300 🪙</option></select></div><button class="secondary wide" id="saveTune">ПРИМЕНИТЬ ТЮНИНГ</button></div></div></section>
+<section id="trackScreen" class="screen hidden"><div class="panel"><button class="back">← НАЗАД</button><p class="eyebrow">CHOOSE YOUR WORLD</p><h2>ВЫБОР ТРАССЫ</h2><div id="trackList" class="track-list"></div><button class="primary wide" id="trackPlay">НАЧАТЬ ЗАЕЗД</button></div></section>
+<section id="recordsScreen" class="screen hidden"><div class="panel"><button class="back">← НАЗАД</button><p class="eyebrow">YOUR RESULTS</p><h2>РЕКОРДЫ</h2><div class="record-card"><span>Лучший результат</span><b id="bestScore">0</b></div><div class="record-card"><span>Максимальная дистанция</span><b id="bestDistance">0 м</b></div><div class="record-card"><span>Всего монет заработано</span><b id="totalEarned">0</b></div><div class="record-card"><span>Обгоны</span><b id="totalOvertakes">0</b></div></div></section>
+<section id="settingsScreen" class="screen hidden"><div class="panel"><button class="back">← НАЗАД</button><p class="eyebrow">MAKE IT YOURS</p><h2>НАСТРОЙКИ</h2><div class="tune-row"><label>Тема меню</label><select id="theme"><option value="dark">Тёмная</option><option value="light">Светлая</option><option value="blue">Синяя</option><option value="purple">Фиолетовая</option></select></div><div class="tune-row"><label>Качество графики</label><select id="quality"><option value="high">Высокое</option><option value="medium">Среднее</option><option value="low">Низкое</option></select></div><div class="tune-row"><label>Дальность прорисовки</label><select id="drawDistance"><option value="near">Близкая</option><option value="normal">Обычная</option><option value="far">Дальняя</option></select></div><div class="tune-row"><label>Количество трафика</label><select id="trafficAmount"><option value="low">Мало</option><option value="normal">Обычно</option><option value="high">Много</option></select></div><div class="tune-row"><label>Дым от шин</label><select id="smokeSetting"><option value="on">Включён</option><option value="off">Выключен</option></select></div><div class="tune-row"><label>Громкость эффектов</label><input id="volume" type="range" min="0" max="100" value="70"></div><button class="secondary wide" id="saveSettings">СОХРАНИТЬ</button></div></section>
+<section id="modeScreen" class="screen hidden"><div class="panel"><button class="back">← НАЗАД</button><p class="eyebrow">SELECT GAME MODE</p><h2>РЕЖИМ ИГРЫ</h2><div class="tune-row"><label>Направление движения</label><select id="driveSide"><option value="right">Правая сторона</option><option value="left">Левая сторона</option></select></div><div id="modeList">
+<button class="mode-card" data-mode="endless"><b>БЕСКОНЕЧНЫЙ ЗАЕЗД</b><span>Едь как можно дальше. Не разбей машину.</span></button><button class="mode-card" data-mode="time"><b>ЗАЕЗД НА ВРЕМЯ</b><span>Набери максимум очков за 90 секунд.</span></button>
+<button class="mode-card" data-mode="survival"><b>ВЫЖИВАНИЕ</b><span>Продержись без аварии и получи награду.</span></button><button class="mode-card" data-mode="rivals"><b>СОПЕРНИКИ</b><span>Обгоняй соперников и борись за первое место.</span></button><button class="mode-card" data-mode="police"><b>ПОГОНЯ ПОЛИЦИИ</b><span>Уходи от преследования и не попадайся.</span></button><button class="mode-card" data-mode="maximumDrift"><b>МАКСИМАЛЬНЫЙ ДРИФТ</b><span>Набери как можно больше очков дрифта.</span></button><button class="mode-card" data-mode="night"><b>НОЧНАЯ ГОНКА</b><span>Тёмная трасса, свет фар и особая атмосфера.</span></button><button class="mode-card" data-mode="timeTrial"><b>ЗАЕЗД НА РЕКОРД</b><span>Преодолей дистанцию как можно быстрее.</span></button><button class="mode-card" data-mode="duel"><b>ДУЭЛЬ</b><span>Сразись с одним сильным соперником.</span></button><button class="mode-card" data-mode="trafficMaster"><b>МАСТЕР ТРАФИКА</b><span>Совершай обгоны, не задевая машины.</span></button><button class="mode-card" data-mode="longDistance"><b>ДАЛЬНЯЯ ДОРОГА</b><span>Проедь как можно дальше и собирай монеты.</span></button><button class="mode-card" data-mode="kingCorners"><b>КОРОЛЬ ПОВОРОТОВ</b><span>Зарабатывай очки точным дрифтом в поворотах.</span></button>
+</div></div></section>
+<section id="gameHUD" class="hidden"><div class="hud-top"><div><small>СКОРОСТЬ</small><b><span id="speed">0</span> <small>КМ/Ч</small></b></div><div><small>СЧЁТ</small><b id="score">0</b></div><div><small>МОНЕТЫ</small><b>🪙 <span id="runCoins">0</span></b></div><div><small>ДИСТАНЦИЯ</small><b id="distance">0 м</b></div><button id="pauseBtn">Ⅱ</button></div><div id="levelLabel">УРОВЕНЬ 1</div><div id="timerLabel" class="hidden">90</div><div id="modeHint"></div><div class="controls"><div class="steering"><button id="leftBtn">←</button><button id="rightBtn">→</button></div><div class="pedals"><button id="brakeBtn">ТОРМОЗ</button><button id="gasBtn" class="gas">ГАЗ</button></div></div></section>
+<section id="pauseScreen" class="screen hidden"><div class="panel center"><h2>ПАУЗА</h2><button class="primary wide" id="resumeBtn">ПРОДОЛЖИТЬ</button><button class="secondary wide" id="quitBtn">В МЕНЮ</button></div></section><section id="resultScreen" class="screen hidden"><div class="panel center"><p class="eyebrow">RACE FINISHED</p><h2 id="resultTitle">ЗАЕЗД ОКОНЧЕН</h2><div class="result-score" id="finalScore">0</div><p id="resultInfo"></p><button class="primary wide" id="againBtn">ЕЩЁ РАЗ</button><button class="secondary wide" id="menuBtn">В ГЛАВНОЕ МЕНЮ</button></div></section><div id="toast"></div></div><script type="module" src="game.js"></script></body></html>
