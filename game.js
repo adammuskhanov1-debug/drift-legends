@@ -1,4 +1,3 @@
-
 import * as THREE from "three";
 
 const $ = id => document.getElementById(id);
@@ -17,7 +16,8 @@ const defaults = {
   bestDistance:0,
   overtakes:0,
   theme:"dark",
-  quality:"high"
+  quality:"high",
+  drawDistance:"normal",trafficAmount:"normal",smokeSetting:"on",volume:70,driveSide:"right"
 };
 
 let data;
@@ -26,6 +26,8 @@ try {
 } catch {
   data = {...defaults};
 }
+data={...defaults,...data};
+for(const key of ["paint","spoiler","bodykit","wheels"]) data[key]={...(data[key]||{})};
 
 function save() {
   localStorage.setItem(SAVE_KEY,JSON.stringify(data));
@@ -38,7 +40,10 @@ const cars = [
   {name:"Muscle V8",price:7000,color:0xe6a32b,speed:195,handling:65,power:95,shape:"muscle"},
   {name:"Racing XR",price:11000,color:0xeeeeee,speed:235,handling:90,power:94,shape:"race"},
   {name:"Hypercar",price:18000,color:0x9c55e8,speed:275,handling:94,power:100,shape:"hyper"},
-  {name:"Drift King",price:24000,color:0x27c7a0,speed:245,handling:100,power:98,shape:"drift"}
+  {name:"Drift King",price:24000,color:0x27c7a0,speed:245,handling:100,power:98,shape:"drift"},
+  {name:"Apex RS",price:31000,color:0xff5b35,speed:285,handling:96,power:100,shape:"hyper"},
+  {name:"Thunder S",price:36000,color:0x4d75ff,speed:295,handling:91,power:100,shape:"sport"},
+  {name:"Phantom GT",price:42000,color:0xc8cbd2,speed:310,handling:98,power:100,shape:"race"}
 ];
 
 const tracks = [
@@ -47,7 +52,10 @@ const tracks = [
   {name:"Пустыня",desc:"Жара и песчаные дюны",sky:0xf1b66d,ground:0xb88a50,road:0x45413c,edge:0xf4d18b},
   {name:"Лес",desc:"Дорога среди деревьев",sky:0x7ca6a0,ground:0x284d35,road:0x333c3a,edge:0xd6d3a0},
   {name:"Горы",desc:"Высокоскоростные повороты",sky:0x7891ad,ground:0x65717d,road:0x34373d,edge:0xd9dce3},
-  {name:"Побережье",desc:"Трасса у моря",sky:0x6bb6dc,ground:0x287c8b,road:0x44494c,edge:0xf7f3e7}
+  {name:"Побережье",desc:"Трасса у моря",sky:0x6bb6dc,ground:0x287c8b,road:0x44494c,edge:0xf7f3e7},
+  {name:"Неоновый мегаполис",desc:"Яркие огни и ночные небоскрёбы",sky:0x10152d,ground:0x171b2c,road:0x252a38,edge:0x27a8ff},
+  {name:"Красный каньон",desc:"Скоростная дорога среди скал",sky:0xd98a62,ground:0x9b5138,road:0x39383a,edge:0xffc17d},
+  {name:"Осенний парк",desc:"Золотые деревья и широкая трасса",sky:0xa7b9c3,ground:0x806344,road:0x343b3d,edge:0xe9a34b}
 ];
 
 let renderer,scene,camera,clock;
@@ -61,8 +69,12 @@ let level=1,driftTime=0,spawnTimer=0;
 let steer=0,gas=false,brake=false,drifting=false;
 let toastTimer;
 const keys={};
-const ROAD_WIDTH=13;
-const LANE_WIDTH=ROAD_WIDTH/3;
+const ROAD_WIDTH=19;
+const LANE_WIDTH=ROAD_WIDTH/4;
+const LANE_CENTERS=[-7.125,-2.375,2.375,7.125];
+const modeNames={endless:"БЕСКОНЕЧНЫЙ ЗАЕЗД",time:"ЗАЕЗД НА ВРЕМЯ",survival:"ВЫЖИВАНИЕ",rivals:"СОПЕРНИКИ",police:"ПОГОНЯ ПОЛИЦИИ",maximumDrift:"МАКСИМАЛЬНЫЙ ДРИФТ",night:"НОЧНАЯ ГОНКА",timeTrial:"ЗАЕЗД НА РЕКОРД",duel:"ДУЭЛЬ",trafficMaster:"МАСТЕР ТРАФИКА",longDistance:"ДАЛЬНЯЯ ДОРОГА",kingCorners:"КОРОЛЬ ПОВОРОТОВ"};
+let policeCar=null,modeTarget=1000,runStartTime=0;
+let audioCtx=null,engineOsc=null,engineGain=null;
 
 function toast(message) {
   $("toast").textContent=message;
@@ -86,17 +98,20 @@ function makeRenderer() {
 function makeScene(trackIndex) {
   scene=new THREE.Scene();
   const t=tracks[trackIndex];
-  scene.background=new THREE.Color(t.sky);
-  scene.fog=new THREE.Fog(t.sky,45,190);
+  const nightMode=mode==="night";
+  scene.background=new THREE.Color(nightMode?0x050914:t.sky);
+  const fogEnd=data.drawDistance==="far"?280:data.drawDistance==="near"?115:190;
+  scene.fog=new THREE.Fog(nightMode?0x050914:t.sky,35,fogEnd);
 
   camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,350);
-  camera.position.set(0,6.4,11);
+  camera.position.set(playerX,6.4,11);
   camera.lookAt(0,0,-10);
 
-  scene.add(new THREE.HemisphereLight(0xffffff,0x46505c,2));
+  scene.add(new THREE.HemisphereLight(0xffffff,0x46505c,nightMode?.45:2));
 
   const sun=new THREE.DirectionalLight(0xffffff,2.2);
   sun.position.set(-8,16,8);
+  if(nightMode) sun.intensity=.25;
   sun.castShadow=data.quality==="high";
   sun.shadow.mapSize.set(1024,1024);
   scene.add(sun);
@@ -134,15 +149,13 @@ function makeScene(trackIndex) {
   const lineMat=new THREE.MeshStandardMaterial({color:0xe7e7e7});
 
   for(let z=20;z>-320;z-=12) {
-    for(const x of [-LANE_WIDTH/2,LANE_WIDTH/2]) {
-      const line=new THREE.Mesh(
-        new THREE.BoxGeometry(.12,.025,5),
-        lineMat
-      );
-      line.position.set(x,.025,z);
-      road.add(line);
+    for(const x of [-LANE_WIDTH,0,LANE_WIDTH]) {
+      const line=new THREE.Mesh(new THREE.BoxGeometry(x===0?.22:.12,.03,5),lineMat);
+      line.position.set(x,.025,z);road.add(line);
     }
   }
+  const centerStripe=new THREE.Mesh(new THREE.BoxGeometry(.32,.04,340),new THREE.MeshStandardMaterial({color:0xf2c94c}));
+  centerStripe.position.set(0,.035,-140);road.add(centerStripe);
 
   traffic=[];
   scenery=[];
@@ -293,7 +306,7 @@ function addScenery(count) {
       const x=side*(11+Math.random()*9);
       let obj;
 
-      if(selectedTrack===0) {
+      if(selectedTrack===0||selectedTrack===6) {
         obj=new THREE.Mesh(
           new THREE.BoxGeometry(3+Math.random()*3,5+Math.random()*15,3),
           buildingMat
@@ -413,19 +426,40 @@ function showTracks() {
   });
 }
 
+function ensureEngineAudio() {
+  try {
+    if(!audioCtx) {
+      audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      engineOsc=audioCtx.createOscillator();engineGain=audioCtx.createGain();
+      engineOsc.type="sawtooth";engineOsc.frequency.value=55;
+      engineGain.gain.value=0;engineOsc.connect(engineGain);engineGain.connect(audioCtx.destination);engineOsc.start();
+    }
+    if(audioCtx.state==="suspended") audioCtx.resume();
+  } catch(e) { /* Audio is optional; gameplay remains available without it. */ }
+}
+function setEngineAudio(active=true) {
+  if(!engineGain||!audioCtx) return;
+  const volume=(Number(data.volume??70)/100)*.035;
+  engineGain.gain.setTargetAtTime(active?volume:0,audioCtx.currentTime,.12);
+}
+
 function startGame(selectedMode=mode) {
+  ensureEngineAudio();setEngineAudio(true);
   mode=selectedMode;
   running=true;
   paused=false;
 
   speed=0;
-  playerX=0;
+  data.driveSide=data.driveSide||"right";
+  playerX=data.driveSide==="right"?3.55:-3.55;
   distance=0;
   score=0;
   runCoins=0;
   runOvertakes=0;
   elapsed=0;
-  timeLeft=90;
+  timeLeft=(mode==="time"||mode==="maximumDrift"||mode==="duel"||mode==="rivals")?90:120;
+  modeTarget=mode==="timeTrial"?1200:mode==="survival"?1000:mode==="duel"?1500:mode==="rivals"?2000:mode==="police"?900:mode==="maximumDrift"?2500:mode==="kingCorners"?1800:0;
+  policeCar=null;runStartTime=0;
   level=1;
   driftTime=0;
   spawnTimer=0;
@@ -437,15 +471,17 @@ function startGame(selectedMode=mode) {
   makeScene(selectedTrack);
 
   player=createCar(data.selected);
-  player.position.set(0,0,0);
+  player.position.set(playerX,0,0);
   scene.add(player);
 
-  camera.position.set(0,6.4,11);
+  camera.position.set(playerX,6.4,11);
   camera.lookAt(0,0,-10);
 
   showScreen(null);
   $("gameHUD").classList.remove("hidden");
-  $("timerLabel").classList.toggle("hidden",mode!=="time");
+  $("timerLabel").classList.toggle("hidden",!["time","maximumDrift","duel","rivals"].includes(mode));
+  $("modeHint").textContent=modeNames[mode]||"";
+  if(mode==="night") toast("НОЧНОЙ ЗАЕЗД · ВКЛЮЧЕНЫ ФАРЫ");
   $("pauseScreen").classList.add("hidden");
   $("resultScreen").classList.add("hidden");
 
@@ -453,22 +489,22 @@ function startGame(selectedMode=mode) {
 }
 
 function spawnTraffic() {
-  const lanes=[-LANE_WIDTH,0,LANE_WIDTH];
-  const lane=lanes[Math.floor(Math.random()*lanes.length)];
-  const type=Math.floor(Math.random()*cars.length);
-
-  const npc=createCar(type,false);
+  const playerRight=data.driveSide!=="left";
+  const ownLanes=playerRight?[2,3]:[0,1];
+  const oppositeLanes=playerRight?[0,1]:[2,3];
+  const oncoming=!(["duel","rivals"].includes(mode))&&Math.random()<.28;
+  const lanes=oncoming?oppositeLanes:ownLanes;
+  const laneIndex=lanes[Math.floor(Math.random()*lanes.length)];
+  const npc=createCar(Math.floor(Math.random()*cars.length),false);
   npc.scale.set(.92,.92,.92);
-  npc.position.set(lane,0,-105-Math.random()*35);
-  npc.userData.speed=12+Math.random()*17;
-  npc.userData.passed=false;
-
-  scene.add(npc);
-  traffic.push(npc);
+  npc.position.set(LANE_CENTERS[laneIndex],0,oncoming?-115-Math.random()*25:-90-Math.random()*30);
+  npc.userData.speed=oncoming?25+Math.random()*25:8+Math.random()*15;
+  npc.userData.passed=false;npc.userData.oncoming=oncoming;
+  scene.add(npc);traffic.push(npc);
 }
 
 function addSmoke() {
-  if(particles.length>90) return;
+  if(data.smokeSetting==="off"||particles.length>90) return;
 
   const material=new THREE.MeshBasicMaterial({
     color:0xc9cdd2,
@@ -515,6 +551,7 @@ function addDriftMark() {
 
 function finishRun(reason) {
   if(!running) return;
+  setEngineAudio(false);
 
   running=false;
 
@@ -529,7 +566,7 @@ function finishRun(reason) {
   $("resultTitle").textContent=reason;
   $("finalScore").textContent=Math.floor(score).toLocaleString();
   $("resultInfo").textContent=
-    `Дистанция: ${Math.floor(distance)} м · Обгоны: ${runOvertakes} · Монеты: ${runCoins}`;
+    `Дистанция: ${Math.floor(distance)} м · Время: ${elapsed.toFixed(1)} с · Обгоны: ${runOvertakes} · Монеты: ${runCoins}`;
 
   $("gameHUD").classList.add("hidden");
   $("resultScreen").classList.remove("hidden");
@@ -542,7 +579,7 @@ function updateHUD() {
   $("distance").textContent=Math.floor(distance)+" м";
   $("levelLabel").textContent="УРОВЕНЬ "+level;
 
-  if(mode==="time") {
+  if(["time","maximumDrift","duel","rivals"].includes(mode)) {
     $("timerLabel").textContent=Math.ceil(timeLeft);
   }
 }
@@ -551,8 +588,9 @@ function updateGame(dt) {
   if(!running||paused) return;
 
   elapsed+=dt;
+  if(engineOsc&&audioCtx){engineOsc.frequency.setTargetAtTime(48+speed*2.1,audioCtx.currentTime,.08);setEngineAudio(true);}
 
-  if(mode==="time") {
+  if(["time","maximumDrift","duel","rivals"].includes(mode)) {
     timeLeft-=dt;
     if(timeLeft<=0) {
       timeLeft=0;
@@ -587,8 +625,8 @@ function updateGame(dt) {
 
   playerX=THREE.MathUtils.clamp(
     playerX,
-    -ROAD_WIDTH/2+.2,
-    ROAD_WIDTH/2-.2
+    data.driveSide==="left"?-ROAD_WIDTH/2+1:-.1,
+    data.driveSide==="left"?.1:ROAD_WIDTH/2-1
   );
 
   const targetAngle=-input*(isDrifting?.42:.13);
@@ -616,8 +654,8 @@ function updateGame(dt) {
     addSmoke();
 
     if(Math.floor(driftTime/2)>Math.floor((driftTime-dt)/2)) {
-      runCoins+=5;
-      toast("+5 монет за дрифт!");
+      runCoins+=2;
+      toast("+2 монеты за дрифт!");
     }
 
     if(Math.random()<.55) addDriftMark();
@@ -636,14 +674,15 @@ function updateGame(dt) {
   spawnTimer-=dt;
 
   if(spawnTimer<=0) {
+    const trafficFactor=data.trafficAmount==="high"?1.45:data.trafficAmount==="low"?.68:1;
     spawnTraffic();
-    spawnTimer=Math.max(.65,2.1-speed*.018);
+    spawnTimer=Math.max(.55,(2.35-speed*.018)/trafficFactor);
   }
 
   for(let i=traffic.length-1;i>=0;i--) {
     const npc=traffic[i];
 
-    npc.position.z+=(speed*.8+npc.userData.speed)*dt;
+    npc.position.z+=(npc.userData.oncoming?(speed+npc.userData.speed):Math.max(2,speed-npc.userData.speed))*dt;
 
     if(
       Math.abs(npc.position.z-player.position.z)<2.8&&
@@ -653,22 +692,26 @@ function updateGame(dt) {
       return;
     }
 
-    if(!npc.userData.passed&&npc.position.z>3) {
+    if(!npc.userData.oncoming&&!npc.userData.passed&&npc.position.z>3) {
       npc.userData.passed=true;
       runOvertakes++;
       score+=100;
-      runCoins+=10;
-      toast("+10 монет · Обгон!");
+      runCoins+=4;
+      toast("+4 монеты · Обгон!");
     }
 
-    if(npc.position.z>18) {
+    if(npc.position.z>18||npc.position.z< -155) {
       scene.remove(npc);
       traffic.splice(i,1);
     }
   }
 
   // Столкновение с ограждением
-  if(Math.abs(playerX)>ROAD_WIDTH/2-1.15) {
+  if((data.driveSide!=="left"&&playerX<.2)||(data.driveSide==="left"&&playerX>-.2)) {
+    playerX=data.driveSide==="left"?-.2:.2;
+  }
+  const roadEdge=Math.abs(playerX)>ROAD_WIDTH/2-1.15;
+  if(roadEdge) {
     speed*=.92;
     score=Math.max(0,score-2);
     playerX=Math.sign(playerX)*(ROAD_WIDTH/2-1.15);
@@ -699,12 +742,27 @@ function updateGame(dt) {
     }
   }
 
+  if(mode==="police"&&distance>120&&!policeCar) {
+    policeCar=createCar(3,false);policeCar.scale.set(.88,.88,.88);policeCar.position.set(playerX+(data.driveSide==="left"?2.5:-2.5),0,12);scene.add(policeCar);
+  }
+  if(policeCar&&mode==="police") {
+    policeCar.position.z-=dt*(speed*.75+12);policeCar.position.x=THREE.MathUtils.lerp(policeCar.position.x,playerX+(data.driveSide==="left"?2.5:-2.5),dt*.35);
+    if(Math.abs(policeCar.position.z)<2.5&&Math.abs(policeCar.position.x-playerX)<1.8){finishRun("ПОЛИЦИЯ ДОГНАЛА!");return;}
+  }
+  if(mode==="maximumDrift"||mode==="kingCorners") {
+    if(distance>=modeTarget){finishRun("ЗАДАНИЕ ВЫПОЛНЕНО!");return;}
+  }
+  if((mode==="survival"||mode==="police")&&distance>=modeTarget){finishRun("ТЫ ВЫЖИЛ!");return;}
+  if((mode==="timeTrial"||mode==="longDistance")&&distance>=modeTarget){finishRun("ДИСТАНЦИЯ ПРОЙДЕНА!");return;}
+  if((mode==="duel"||mode==="rivals")&&timeLeft<=0){finishRun("ФИНИШ ГОНКИ!");return;}
+  if(mode==="trafficMaster"&&runOvertakes>=20){finishRun("ТЫ МАСТЕР ТРАФИКА!");return;}
+
   const newLevel=1+Math.floor(distance/500);
 
   if(newLevel>level) {
     level=newLevel;
-    runCoins+=50;
-    toast("НОВЫЙ УРОВЕНЬ! +50 МОНЕТ");
+    runCoins+=20;
+    toast("НОВЫЙ УРОВЕНЬ! +20 МОНЕТ");
   }
 
   camera.position.x=THREE.MathUtils.lerp(
@@ -719,12 +777,14 @@ function updateGame(dt) {
 
 function pauseGame() {
   if(!running) return;
+  setEngineAudio(false);
   paused=true;
   $("pauseScreen").classList.remove("hidden");
 }
 
 function resumeGame() {
   paused=false;
+  setEngineAudio(true);
   $("pauseScreen").classList.add("hidden");
   clock.getDelta();
 }
@@ -814,26 +874,32 @@ function bindUI() {
       return;
     }
 
+    const selections={spoiler:Number($("spoiler").value),bodykit:Number($("bodykit").value),wheels:Number($("wheels").value)};
+    const costs={spoiler:[0,700,1600],bodykit:[0,900,1900],wheels:[0,600,1300]};
+    let bill=0;
+    for(const [part,value] of Object.entries(selections)) if(value>(Number(data[part][carIndex]||0))) bill+=costs[part][value];
+    if(data.coins<bill){toast("Не хватает монет на детали!");return;}
+    data.coins-=bill;
     data.paint[carIndex]=$("paint").value;
-    data.spoiler[carIndex]=$("spoiler").value;
-    data.bodykit[carIndex]=$("bodykit").value;
-    data.wheels[carIndex]=$("wheels").value;
+    for(const [part,value] of Object.entries(selections)) data[part][carIndex]=String(value);
 
     save();
     refreshGarageCar();
-    toast("ТЮНИНГ ПРИМЕНЁН!");
+    toast(bill?`ТЮНИНГ УСТАНОВЛЕН · −${bill} 🪙`:"ТЮНИНГ ПРИМЕНЁН!");
   };
 
   $("trackPlay").onclick=()=>showScreen("modeScreen");
 
+  $("driveSide").onchange=()=>{data.driveSide=$("driveSide").value;save();};
   document.querySelectorAll("[data-mode]").forEach(button=>{
-    button.onclick=()=>startGame(button.dataset.mode);
+    button.onclick=()=>{data.driveSide=$("driveSide").value;save();startGame(button.dataset.mode);};
   });
 
   $("pauseBtn").onclick=pauseGame;
   $("resumeBtn").onclick=resumeGame;
 
   $("quitBtn").onclick=()=>{
+    setEngineAudio(false);
     running=false;
     paused=false;
     showScreen("mainMenu");
@@ -842,16 +908,28 @@ function bindUI() {
   $("againBtn").onclick=()=>startGame(mode);
 
   $("menuBtn").onclick=()=>{
+    setEngineAudio(false);
     running=false;
     showScreen("mainMenu");
   };
 
   $("theme").value=data.theme;
   $("quality").value=data.quality;
+  $("drawDistance").value=data.drawDistance||"normal";
+  $("trafficAmount").value=data.trafficAmount||"normal";
+  $("smokeSetting").value=data.smokeSetting||"on";
+  $("volume").value=data.volume??70;
+  $("driveSide").value=data.driveSide||"right";
 
   $("saveSettings").onclick=()=>{
     data.theme=$("theme").value;
     data.quality=$("quality").value;
+    data.drawDistance=$("drawDistance").value;
+    data.trafficAmount=$("trafficAmount").value;
+    data.smokeSetting=$("smokeSetting").value;
+    data.volume=Number($("volume").value);
+    setEngineAudio(running&&!paused);
+    data.driveSide=$("driveSide").value;
     document.body.dataset.theme=data.theme;
     save();
     toast("НАСТРОЙКИ СОХРАНЕНЫ");
