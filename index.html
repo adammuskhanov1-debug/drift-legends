@@ -3,196 +3,199 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SNOW DRIFT RUSH</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Drift Legends 3D</title>
 <link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js"
+  }
+}
+</script>
 </head>
 <body>
-<div id="app">
+<div id="game">
+<canvas id="world"></canvas>
 
-<section id="menu" class="screen">
- <div class="hero">
-  <div class="eyebrow">WINTER ARCADE CHAMPIONSHIP</div>
-  <h1><span>SNOW</span><br>DRIFT <i>RUSH</i></h1>
-  <p>Покори лёд. Контролируй занос. Стань легендой.</p>
-  <div class="menu-actions">
-   <button class="primary" data-open="garage">НАЧАТЬ ИГРУ</button>
-   <button data-open="garage">ГАРАЖ И ТЮНИНГ</button>
-   <button data-open="maps">ВЫБРАТЬ ТРАССУ</button>
-   <button data-open="records">РЕКОРДЫ</button>
-   <button data-open="settings">НАСТРОЙКИ</button>
+<header class="topbar">
+  <div class="logo">DRIFT <span>LEGENDS</span><small>3D RACING</small></div>
+  <div class="wallet">🪙 <b id="coins">0</b></div>
+</header>
+
+<main id="mainMenu" class="screen">
+  <div class="hero">
+    <p class="eyebrow">THE ROAD IS YOURS</p>
+    <h1>DRIFT<br><span>LEGENDS</span></h1>
+    <p class="subtitle">Почувствуй скорость. Покори дорогу.</p>
+    <button class="primary" id="playBtn">НАЧАТЬ ИГРУ →</button>
+    <div class="menu-buttons">
+      <button data-screen="garageScreen">ГАРАЖ</button>
+      <button data-screen="trackScreen">ТРАССЫ</button>
+      <button data-screen="recordsScreen">РЕКОРДЫ</button>
+      <button data-screen="settingsScreen">НАСТРОЙКИ</button>
+    </div>
   </div>
-  <div class="hero-stats">
-   <div><b id="menuCoins">0</b><small>МОНЕТЫ</small></div>
-   <div><b id="menuLevel">1</b><small>УРОВЕНЬ</small></div>
-   <div><b id="menuBest">0</b><small>РЕКОРД</small></div>
+  <div class="version">3D EDITION · WEB BUILD</div>
+</main>
+
+<section id="garageScreen" class="screen hidden">
+  <div class="panel">
+    <button class="back">← НАЗАД</button>
+    <p class="eyebrow">YOUR COLLECTION</p>
+    <h2>ГАРАЖ</h2>
+    <div class="garage-preview">
+      <div id="garageHint">Объёмная модель автомобиля</div>
+      <div class="garage-arrows">
+        <button id="prevCar">‹</button>
+        <div><b id="carName">Street Coupe</b><small id="carPrice"></small></div>
+        <button id="nextCar">›</button>
+      </div>
+    </div>
+    <div class="car-stats" id="carStats"></div>
+    <button class="primary wide" id="buyCar">ВЫБРАТЬ МАШИНУ</button>
+    <div class="tuning">
+      <h3>ТЮНИНГ</h3>
+      <div class="tune-row">
+        <label>Цвет кузова</label>
+        <input type="color" id="paint" value="#e83b32">
+      </div>
+      <div class="tune-row">
+        <label>Спойлер</label>
+        <select id="spoiler">
+          <option value="0">Без спойлера</option>
+          <option value="1">Спортивный</option>
+          <option value="2">Большое антикрыло</option>
+        </select>
+      </div>
+      <div class="tune-row">
+        <label>Обвес</label>
+        <select id="bodykit">
+          <option value="0">Стандартный</option>
+          <option value="1">Street</option>
+          <option value="2">Racing</option>
+        </select>
+      </div>
+      <div class="tune-row">
+        <label>Диски</label>
+        <select id="wheels">
+          <option value="0">Стандартные</option>
+          <option value="1">Sport</option>
+          <option value="2">Racing</option>
+        </select>
+      </div>
+      <button class="secondary wide" id="saveTune">ПРИМЕНИТЬ ТЮНИНГ</button>
+    </div>
   </div>
- </div>
- <canvas id="menuCanvas"></canvas>
- <div class="menu-footer">SNOW DRIFT RUSH <span>v1.0 • БРАУЗЕРНАЯ АРКАДА</span></div>
 </section>
 
-<section id="garage" class="screen hidden">
- <header>
-  <button data-open="menu">← МЕНЮ</button>
-  <h2>ГАРАЖ</h2>
-  <div class="money">🪙 <b class="coins">0</b></div>
- </header>
- <div class="garage-wrap">
-  <div class="showroom">
-   <div class="showroom-grid"></div>
-   <div class="big-car" id="bigCar">
-    <div class="car-glass"></div>
-    <div class="car-light"></div>
-   </div>
-   <div class="showroom-info">
-    <h2 id="selectedName">FROST GT</h2>
-    <p id="selectedDesc">Сбалансированный автомобиль</p>
-    <div class="stats" id="carStats"></div>
-   </div>
+<section id="trackScreen" class="screen hidden">
+  <div class="panel">
+    <button class="back">← НАЗАД</button>
+    <p class="eyebrow">CHOOSE YOUR WORLD</p>
+    <h2>ВЫБОР ТРАССЫ</h2>
+    <div id="trackList" class="track-list"></div>
+    <button class="primary wide" id="trackPlay">ВЫБРАТЬ РЕЖИМ</button>
   </div>
-  <div class="garage-side">
-   <div class="tabs">
-    <button class="active" data-tab="cars">АВТОМОБИЛИ</button>
-    <button data-tab="tuning">ТЮНИНГ</button>
-   </div>
-   <div id="carsTab">
-    <div id="carList" class="car-list"></div>
-    <button id="buyCar" class="primary full">ВЫБРАТЬ</button>
-   </div>
-   <div id="tuningTab" class="hidden">
-    <div class="tune-note">Улучшения применяются к выбранной машине и сохраняются.</div>
-    <div id="tuneList"></div>
-    <h3>ВНЕШНИЙ ВИД</h3>
-    <div id="colors" class="colors"></div>
-    <button id="buyPaint" class="full">ПОКРАСИТЬ · 100 🪙</button>
-   </div>
-  </div>
- </div>
- <button id="raceButton" class="primary race-button">ВЫЕХАТЬ НА ТРАССУ →</button>
 </section>
 
-<section id="maps" class="screen hidden">
- <header>
-  <button data-open="menu">← МЕНЮ</button>
-  <h2>ВЫБОР ТРАССЫ</h2>
-  <div></div>
- </header>
- <div id="mapCards" class="map-cards"></div>
- <p class="map-tip">Каждая трасса меняет ширину дороги, освещение и сцепление.</p>
- <button class="primary race-button" id="mapRace">НАЧАТЬ ЗАЕЗД →</button>
+<section id="recordsScreen" class="screen hidden">
+  <div class="panel">
+    <button class="back">← НАЗАД</button>
+    <p class="eyebrow">YOUR RESULTS</p>
+    <h2>РЕКОРДЫ</h2>
+    <div class="record-card"><span>Лучший результат</span><b id="bestScore">0</b></div>
+    <div class="record-card"><span>Максимальная дистанция</span><b id="bestDistance">0 м</b></div>
+    <div class="record-card"><span>Всего заработано монет</span><b id="totalEarned">0</b></div>
+    <div class="record-card"><span>Обгоны</span><b id="totalOvertakes">0</b></div>
+  </div>
 </section>
 
-<section id="records" class="screen hidden">
- <header>
-  <button data-open="menu">← МЕНЮ</button>
-  <h2>РЕКОРДЫ</h2>
-  <div></div>
- </header>
- <div class="record-panel">
-  <div class="record-big">
-   <small>ЛУЧШИЙ РЕЗУЛЬТАТ</small>
-   <b id="recordBest">0</b>
-   <small>ОЧКОВ ДРИФТА</small>
+<section id="settingsScreen" class="screen hidden">
+  <div class="panel">
+    <button class="back">← НАЗАД</button>
+    <p class="eyebrow">MAKE IT YOURS</p>
+    <h2>НАСТРОЙКИ</h2>
+    <div class="tune-row">
+      <label>Тема меню</label>
+      <select id="theme">
+        <option value="dark">Тёмная</option>
+        <option value="light">Светлая</option>
+        <option value="blue">Синяя</option>
+        <option value="purple">Фиолетовая</option>
+      </select>
+    </div>
+    <div class="tune-row">
+      <label>Графика</label>
+      <select id="quality">
+        <option value="high">Высокая</option>
+        <option value="medium">Средняя</option>
+        <option value="low">Низкая</option>
+      </select>
+    </div>
+    <button class="secondary wide" id="saveSettings">СОХРАНИТЬ</button>
   </div>
-  <div id="recordDetails"></div>
-  <p>Рекорды сохраняются в браузере на этом устройстве.</p>
- </div>
 </section>
 
-<section id="settings" class="screen hidden">
- <header>
-  <button data-open="menu">← МЕНЮ</button>
-  <h2>НАСТРОЙКИ</h2>
-  <div></div>
- </header>
- <div class="settings-box">
-  <label>Качество графики
-   <select id="quality">
-    <option value="high">Высокое</option>
-    <option value="medium">Среднее</option>
-    <option value="low">Низкое</option>
-   </select>
-  </label>
-  <label>Громкость эффектов
-   <input id="volume" type="range" min="0" max="100">
-  </label>
-  <label>Чувствительность руля
-   <input id="sensitivity" type="range" min="60" max="160">
-  </label>
-  <label class="check">
-   <input id="particles" type="checkbox">
-   Частицы и снежная пыль
-  </label>
-  <button id="resetSave" class="danger">СБРОСИТЬ ПРОГРЕСС</button>
- </div>
+<section id="modeScreen" class="screen hidden">
+  <div class="panel">
+    <button class="back">← НАЗАД</button>
+    <p class="eyebrow">SELECT GAME MODE</p>
+    <h2>РЕЖИМ ИГРЫ</h2>
+    <button class="mode-card" data-mode="endless">
+      <b>БЕСКОНЕЧНЫЙ ЗАЕЗД</b>
+      <span>Едь как можно дальше и избегай аварий.</span>
+    </button>
+    <button class="mode-card" data-mode="time">
+      <b>ЗАЕЗД НА ВРЕМЯ</b>
+      <span>Набери максимум очков за 90 секунд.</span>
+    </button>
+  </div>
 </section>
 
-<section id="game" class="screen hidden">
- <canvas id="gameCanvas"></canvas>
-
- <div class="race-hud">
-  <div class="hud-card">
-   <small>СКОРОСТЬ</small>
-   <b><span id="speed">0</span><i> KM/H</i></b>
+<section id="gameHUD" class="hidden">
+  <div class="hud-top">
+    <div><small>СКОРОСТЬ</small><b><span id="speed">0</span> <small>КМ/Ч</small></b></div>
+    <div><small>СЧЁТ</small><b id="score">0</b></div>
+    <div><small>МОНЕТЫ</small><b>🪙 <span id="runCoins">0</span></b></div>
+    <div><small>ДИСТАНЦИЯ</small><b id="distance">0 м</b></div>
+    <button id="pauseBtn">Ⅱ</button>
   </div>
-  <div class="hud-card">
-   <small>СЧЁТ ДРИФТА</small>
-   <b id="score">0</b>
-   <small id="combo">КОМБО x1</small>
+  <div id="levelLabel">УРОВЕНЬ 1</div>
+  <div id="timerLabel" class="hidden">90</div>
+  <div class="controls">
+    <div class="steering">
+      <button id="leftBtn">←</button>
+      <button id="rightBtn">→</button>
+    </div>
+    <div class="pedals">
+      <button id="brakeBtn">ТОРМОЗ</button>
+      <button id="gasBtn" class="gas">ГАЗ</button>
+    </div>
   </div>
-  <div class="hud-card">
-   <small>МОНЕТЫ</small>
-   <b>🪙 <span id="raceCoins">0</span></b>
-  </div>
-  <div class="hud-card">
-   <small>ДИСТАНЦИЯ</small>
-   <b><span id="distance">0</span> м</b>
-  </div>
-  <button id="pause">Ⅱ</button>
- </div>
-
- <div class="race-bottom">
-  <div class="tip">WASD / ← → · ПРОБЕЛ — РУЧНИК</div>
-  <div class="touch-controls">
-   <button data-control="left">◀</button>
-   <button data-control="hand">РУЧНИК</button>
-   <button data-control="right">▶</button>
-   <button data-control="gas">▲</button>
-  </div>
- </div>
-
- <div id="pauseLayer" class="layer hidden">
-  <div class="modal">
-   <small>ЗАЕЗД ПРИОСТАНОВЛЕН</small>
-   <h2>ПАУЗА</h2>
-   <button class="primary" id="resume">ПРОДОЛЖИТЬ</button>
-   <button id="restart">НАЧАТЬ ЗАНОВО</button>
-   <button data-open="garage" id="exitRace">В ГАРАЖ</button>
-  </div>
- </div>
-
- <div id="finishLayer" class="layer hidden">
-  <div class="modal">
-   <small>ЗАЕЗД ЗАВЕРШЁН</small>
-   <h2>ХОРОШИЙ ДРИФТ!</h2>
-   <div class="finish-score" id="finishScore">0</div>
-   <p>Очки дрифта</p>
-   <div class="finish-row">
-    <span>Заработано монет</span>
-    <b id="finishCoins">0</b>
-   </div>
-   <div class="finish-row">
-    <span>Дистанция</span>
-    <b id="finishDistance">0 м</b>
-   </div>
-   <button class="primary" id="raceAgain">ЕЩЁ ЗАЕЗД</button>
-   <button data-open="garage" id="finishGarage">В ГАРАЖ</button>
-  </div>
- </div>
 </section>
 
+<section id="pauseScreen" class="screen hidden">
+  <div class="panel center">
+    <h2>ПАУЗА</h2>
+    <button class="primary wide" id="resumeBtn">ПРОДОЛЖИТЬ</button>
+    <button class="secondary wide" id="quitBtn">В МЕНЮ</button>
+  </div>
+</section>
+
+<section id="resultScreen" class="screen hidden">
+  <div class="panel center">
+    <p class="eyebrow">RACE FINISHED</p>
+    <h2 id="resultTitle">ЗАЕЗД ОКОНЧЕН</h2>
+    <div class="result-score" id="finalScore">0</div>
+    <p id="resultInfo"></p>
+    <button class="primary wide" id="againBtn">ЕЩЁ РАЗ</button>
+    <button class="secondary wide" id="menuBtn">В ГЛАВНОЕ МЕНЮ</button>
+  </div>
+</section>
+
+<div id="toast"></div>
 </div>
-<script src="game.js"></script>
+<script type="module" src="game.js"></script>
 </body>
 </html>
