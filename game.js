@@ -4,20 +4,12 @@ const $ = id => document.getElementById(id);
 const SAVE_KEY = "drift_legends_complete_v3";
 
 const defaults = {
-  coins:12000,
-  earned:0,
-  selected:0,
-  owned:[0],
-  paint:{},
-  spoiler:{},
-  bodykit:{},
-  wheels:{},
-  bestScore:0,
-  bestDistance:0,
-  overtakes:0,
-  theme:"dark",
-  quality:"high",
-  drawDistance:"normal",trafficAmount:"normal",smokeSetting:"on",volume:70,driveSide:"right"
+  coins:12000, earned:0, selected:0, owned:[0],
+  paint:{}, spoiler:{}, bodykit:{}, wheels:{},
+  bestScore:0, bestDistance:0, overtakes:0,
+  theme:"dark", quality:"high", drawDistance:"normal",
+  trafficAmount:"normal", smokeSetting:"on", volume:70,
+  driveSide:"right"
 };
 
 let data;
@@ -55,7 +47,10 @@ const tracks = [
   {name:"Побережье",desc:"Трасса у моря",sky:0x6bb6dc,ground:0x287c8b,road:0x44494c,edge:0xf7f3e7},
   {name:"Неоновый мегаполис",desc:"Яркие огни и ночные небоскрёбы",sky:0x10152d,ground:0x171b2c,road:0x252a38,edge:0x27a8ff},
   {name:"Красный каньон",desc:"Скоростная дорога среди скал",sky:0xd98a62,ground:0x9b5138,road:0x39383a,edge:0xffc17d},
-  {name:"Осенний парк",desc:"Золотые деревья и широкая трасса",sky:0xa7b9c3,ground:0x806344,road:0x343b3d,edge:0xe9a34b}
+  {name:"Осенний парк",desc:"Золотые деревья и широкая трасса",sky:0xa7b9c3,ground:0x806344,road:0x343b3d,edge:0xe9a34b},
+  {name:"Grand Prix Classic",desc:"Длинная стартовая прямая и быстрые повороты",sky:0x8ca9c2,ground:0x31533d,road:0x30343a,edge:0xe94b42,circuit:"classic"},
+  {name:"Technical Ring",desc:"Связки медленных поворотов и короткие прямые",sky:0x9bb3c7,ground:0x435b46,road:0x30343a,edge:0xf0f0f0,circuit:"technical"},
+  {name:"Coastal Grand Prix",desc:"Широкая скоростная трасса у побережья",sky:0x6bb6dc,ground:0x287c8b,road:0x34383d,edge:0xffd36a,circuit:"coastal"}
 ];
 
 let renderer,scene,camera,clock;
@@ -72,9 +67,26 @@ const keys={};
 const ROAD_WIDTH=19;
 const LANE_WIDTH=ROAD_WIDTH/4;
 const LANE_CENTERS=[-7.125,-2.375,2.375,7.125];
-const modeNames={endless:"БЕСКОНЕЧНЫЙ ЗАЕЗД",time:"ЗАЕЗД НА ВРЕМЯ",survival:"ВЫЖИВАНИЕ",rivals:"СОПЕРНИКИ",police:"ПОГОНЯ ПОЛИЦИИ",maximumDrift:"МАКСИМАЛЬНЫЙ ДРИФТ",night:"НОЧНАЯ ГОНКА",timeTrial:"ЗАЕЗД НА РЕКОРД",duel:"ДУЭЛЬ",trafficMaster:"МАСТЕР ТРАФИКА",longDistance:"ДАЛЬНЯЯ ДОРОГА",kingCorners:"КОРОЛЬ ПОВОРОТОВ"};
+
+const modeNames={
+  endless:"БЕСКОНЕЧНЫЙ ЗАЕЗД",
+  time:"ЗАЕЗД НА ВРЕМЯ",
+  survival:"ВЫЖИВАНИЕ",
+  police:"ПОГОНЯ ПОЛИЦИИ",
+  kingCorners:"КОРОЛЬ ПОВОРОТОВ"
+};
+
 let policeCar=null,rivalCar=null,modeTarget=1000,runStartTime=0;
 let driftScore=0,kingAngle=0,kingRadius=17;
+let circuitCurve=null,circuitLength=1,circuitProgress=0,circuitLane=0;
+
+function isCircuitTrack(){
+  return running&&!!tracks[selectedTrack]?.circuit;
+}
+function isCircuitDrive(){
+  return mode==="kingCorners"||isCircuitTrack();
+}
+
 let audioCtx=null,engineOsc=null,engineOsc2=null,engineGain=null,engineGain2=null;
 
 function toast(message) {
@@ -147,11 +159,16 @@ function makeScene(trackIndex) {
 
     const loopEdgeMat=new THREE.MeshStandardMaterial({color:t.edge,side:THREE.DoubleSide});
     for(const radius of [12,22]) {
-      const edge=new THREE.Mesh(new THREE.RingGeometry(radius-.16,radius+.16,128),loopEdgeMat);
+      const edge=new THREE.Mesh(
+        new THREE.RingGeometry(radius-.16,radius+.16,128),
+        loopEdgeMat
+      );
       edge.rotation.x=-Math.PI/2;
       edge.position.y=.07;
       road.add(edge);
     }
+  } else if(isCircuitTrack()) {
+    buildCircuitRoad(t);
   } else {
     const roadMesh=new THREE.Mesh(
       new THREE.PlaneGeometry(ROAD_WIDTH,340),
@@ -176,8 +193,12 @@ function makeScene(trackIndex) {
         road.add(line);
       }
     }
-    // The center line is only paint, not a physical divider.
-    const centerStripe=new THREE.Mesh(new THREE.BoxGeometry(.12,.035,340),new THREE.MeshStandardMaterial({color:0xf2c94c}));
+
+    // Центральная линия — только краска, физического разделителя нет.
+    const centerStripe=new THREE.Mesh(
+      new THREE.BoxGeometry(.12,.035,340),
+      new THREE.MeshStandardMaterial({color:0xf2c94c})
+    );
     centerStripe.position.set(0,.035,-140);
     road.add(centerStripe);
 
@@ -190,9 +211,16 @@ function makeScene(trackIndex) {
     arrowShape.lineTo(.18,.45);
     arrowShape.lineTo(.48,.45);
     arrowShape.closePath();
+
     const arrowGeometry=new THREE.ShapeGeometry(arrowShape);
-    const arrowMaterial=new THREE.MeshBasicMaterial({color:0xd9e0e7,transparent:true,opacity:.48,side:THREE.DoubleSide});
+    const arrowMaterial=new THREE.MeshBasicMaterial({
+      color:0xd9e0e7,
+      transparent:true,
+      opacity:.48,
+      side:THREE.DoubleSide
+    });
     const rightSide=data.driveSide!=="left"?[2,3]:[0,1];
+
     for(let z=-25;z>-310;z-=58) {
       for(let lane=0;lane<4;lane++) {
         const arrow=new THREE.Mesh(arrowGeometry,arrowMaterial);
@@ -211,18 +239,140 @@ function makeScene(trackIndex) {
   addScenery(35);
 }
 
+function buildCircuitRoad(track) {
+  const layouts={
+    classic:[
+      [-48,-28],[-12,-28],[20,-28],[35,-24],
+      [42,-12],[42,13],[34,27],[17,31],
+      [-4,29],[-23,27],[-40,17],[-48,2]
+    ],
+    technical:[
+      [-34,-24],[-8,-24],[5,-20],[12,-10],
+      [5,-2],[24,3],[30,15],[20,25],
+      [2,24],[-8,15],[-23,18],[-32,8],[-28,-5]
+    ],
+    coastal:[
+      [-58,-34],[-15,-34],[25,-34],[48,-25],
+      [54,-5],[45,16],[28,32],[-4,34],
+      [-35,29],[-53,12],[-58,-10]
+    ]
+  };
+
+  const points=(layouts[track.circuit]||layouts.classic)
+    .map(([x,z])=>new THREE.Vector3(x,0,z));
+
+  circuitCurve=new THREE.CatmullRomCurve3(points,true,"catmullrom",.18);
+  circuitLength=circuitCurve.getLength();
+  circuitProgress=0;
+  circuitLane=data.driveSide==="left"?-3.5:3.5;
+
+  const segments=240,half=ROAD_WIDTH/2;
+  const vertices=[],indices=[];
+
+  for(let i=0;i<=segments;i++) {
+    const u=i/segments;
+    const pt=circuitCurve.getPointAt(u);
+    const tan=circuitCurve.getTangentAt(u);
+    const nx=-tan.z,nz=tan.x;
+
+    vertices.push(
+      pt.x+nx*half,.015,pt.z+nz*half,
+      pt.x-nx*half,.015,pt.z-nz*half
+    );
+
+    if(i<segments) {
+      const a=i*2,b=a+1,c=a+2,d=a+3;
+      indices.push(a,b,c,b,d,c);
+    }
+  }
+
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+
+  const asphalt=new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({
+      color:track.road,
+      roughness:.92,
+      side:THREE.DoubleSide
+    })
+  );
+  road.add(asphalt);
+
+  // Три разделительные линии нарисованы на асфальте и не имеют коллизии.
+  const lineMaterial=new THREE.MeshBasicMaterial({
+    color:0xe7e7e7,
+    transparent:true,
+    opacity:.8
+  });
+
+  for(const offset of [-LANE_WIDTH,0,LANE_WIDTH]) {
+    for(let i=0;i<segments;i+=7) {
+      const u=i/segments;
+      const pt=circuitCurve.getPointAt(u);
+      const tan=circuitCurve.getTangentAt(u);
+      const nx=-tan.z,nz=tan.x;
+
+      const mark=new THREE.Mesh(
+        new THREE.BoxGeometry(.11,.025,2.2),
+        lineMaterial
+      );
+      mark.position.set(pt.x+nx*offset,.045,pt.z+nz*offset);
+      mark.rotation.y=Math.atan2(tan.x,tan.z);
+      road.add(mark);
+    }
+  }
+
+  // Стартовая линия.
+  const start=circuitCurve.getPointAt(0);
+  const tangent=circuitCurve.getTangentAt(0);
+  const startLine=new THREE.Mesh(
+    new THREE.BoxGeometry(ROAD_WIDTH,.045,1.25),
+    new THREE.MeshBasicMaterial({color:0xf4f4f4})
+  );
+  startLine.position.set(start.x,.07,start.z);
+  startLine.rotation.y=Math.atan2(tangent.x,tangent.z);
+  road.add(startLine);
+
+  // Красно-белые поребрики.
+  const curbMatA=new THREE.MeshBasicMaterial({color:0xe94740});
+  const curbMatB=new THREE.MeshBasicMaterial({color:0xf2f2f2});
+
+  for(let i=0;i<segments;i+=4) {
+    const u=i/segments;
+    const pt=circuitCurve.getPointAt(u);
+    const tan=circuitCurve.getTangentAt(u);
+    const nx=-tan.z,nz=tan.x;
+
+    for(const side of [-1,1]) {
+      const curb=new THREE.Mesh(
+        new THREE.BoxGeometry(2.1,.08,.65),
+        ((i/4)%2)?curbMatA:curbMatB
+      );
+      curb.position.set(
+        pt.x+nx*side*(half+.25),
+        .055,
+        pt.z+nz*side*(half+.25)
+      );
+      curb.rotation.y=Math.atan2(tan.x,tan.z);
+      road.add(curb);
+    }
+  }
+}
+
 function createCar(index,custom=true) {
   const spec=cars[index];
   const group=new THREE.Group();
 
   const hex=custom&&data.paint[index]
-    ? data.paint[index]
-    : "#"+spec.color.toString(16).padStart(6,"0");
+    ?data.paint[index]
+    :"#"+spec.color.toString(16).padStart(6,"0");
 
   const paint=new THREE.MeshStandardMaterial({
     color:hex,metalness:.55,roughness:.3
   });
-
   const dark=new THREE.MeshStandardMaterial({color:0x151a21});
   const glass=new THREE.MeshStandardMaterial({color:0x152b3e,metalness:.4,roughness:.2});
   const chrome=new THREE.MeshStandardMaterial({color:0x9ba8b7,metalness:.8,roughness:.2});
@@ -258,10 +408,14 @@ function createCar(index,custom=true) {
   box(width*.95,.12,.3,dark,0,.43,length/2-.15);
 
   const headlight=new THREE.MeshStandardMaterial({
-    color:0xeaf6ff,emissive:0x8bbcff,emissiveIntensity:1.5
+    color:0xeaf6ff,
+    emissive:0x8bbcff,
+    emissiveIntensity:1.5
   });
   const tail=new THREE.MeshStandardMaterial({
-    color:0xff2929,emissive:0xff1010,emissiveIntensity:1.3
+    color:0xff2929,
+    emissive:0xff1010,
+    emissiveIntensity:1.3
   });
 
   [-.62,.62].forEach(x=>{
@@ -273,7 +427,8 @@ function createCar(index,custom=true) {
   const wheelType=custom?Number(data.wheels[index]||0):0;
   const rimMat=new THREE.MeshStandardMaterial({
     color:wheelType===2?0xe5e5e5:wheelType===1?0xc58d42:0x59616d,
-    metalness:.85,roughness:.25
+    metalness:.85,
+    roughness:.25
   });
 
   const positions=[
@@ -316,6 +471,7 @@ function createCar(index,custom=true) {
   if(kit>0) {
     box(width*1.12,.16,.35,kit===2?chrome:dark,0,.36,-length*.35);
     box(width*1.1,.13,.3,kit===2?paint:dark,0,.34,length*.48);
+
     if(kit===2) {
       box(.13,.28,length*.65,dark,-width*.51,.5,0);
       box(.13,.28,length*.65,dark,width*.51,.5,0);
@@ -429,7 +585,6 @@ function updateGarage() {
 
 function showGarage3D() {
   makeScene(0);
-
   road.visible=false;
 
   const ground=scene.children.find(o=>
@@ -496,8 +651,11 @@ function ensureEngineAudio() {
       engineOsc2.start();
     }
     if(audioCtx.state==="suspended") audioCtx.resume();
-  } catch(e) { /* Audio is optional; gameplay remains available without it. */ }
+  } catch(e) {
+    // Звук необязателен — игра продолжает работать и без него.
+  }
 }
+
 function setEngineAudio(active=true) {
   if(!engineGain||!audioCtx) return;
   const volume=(Number(data.volume??70)/100)*.026;
@@ -506,24 +664,38 @@ function setEngineAudio(active=true) {
 }
 
 function startGame(selectedMode=mode) {
-  ensureEngineAudio();setEngineAudio(true);
+  ensureEngineAudio();
+  setEngineAudio(true);
+
   mode=selectedMode;
   running=true;
   paused=false;
 
   speed=0;
   data.driveSide=data.driveSide||"right";
-  playerX=data.driveSide==="right"?3.55:-3.55;
+  playerX=data.driveSide==="right"?7.125:-7.125;
   distance=0;
   score=0;
   runCoins=0;
   runOvertakes=0;
   elapsed=0;
-  timeLeft=(mode==="endless"||mode==="longDistance"||mode==="timeTrial")?180:
-    (mode==="time"||mode==="survival"||mode==="maximumDrift"||mode==="duel"||mode==="rivals"||mode==="police"||mode==="kingCorners")?90:120;
-  modeTarget=mode==="timeTrial"?1200:mode==="survival"?0:mode==="duel"?1500:mode==="rivals"?2000:mode==="police"?900:mode==="maximumDrift"?2500:mode==="kingCorners"?1800:mode==="longDistance"?5000:0;
-  policeCar=null;rivalCar=null;runStartTime=0;
-  driftScore=0;kingAngle=0;kingRadius=17;
+
+  timeLeft=(mode==="endless")?180:
+    (mode==="time"||mode==="survival"||mode==="police"||mode==="kingCorners")?90:120;
+
+  modeTarget=mode==="survival"?0:
+    mode==="police"?900:
+    mode==="kingCorners"?1800:0;
+
+  policeCar=null;
+  rivalCar=null;
+  runStartTime=0;
+  driftScore=0;
+  kingAngle=0;
+  kingRadius=17;
+  circuitCurve=null;
+  circuitProgress=0;
+  circuitLane=data.driveSide==="right"?3.5:-3.5;
   level=1;
   driftTime=0;
   spawnTimer=0;
@@ -535,34 +707,51 @@ function startGame(selectedMode=mode) {
   makeScene(selectedTrack);
 
   player=createCar(data.selected);
+
   if(mode==="kingCorners") {
     playerX=0;
     player.position.set(0,0,kingRadius);
     player.rotation.y=-Math.PI/2;
     camera.position.set(0,7,kingRadius+11);
     camera.lookAt(0,0,0);
+  } else if(isCircuitTrack()&&circuitCurve) {
+    const pt=circuitCurve.getPointAt(0);
+    const tan=circuitCurve.getTangentAt(0);
+    const nx=-tan.z,nz=tan.x;
+
+    player.position.set(
+      pt.x+nx*circuitLane,
+      0,
+      pt.z+nz*circuitLane
+    );
+    player.rotation.y=Math.atan2(-tan.x,-tan.z);
+    camera.position.set(
+      player.position.x-tan.x*10,
+      6.5,
+      player.position.z-tan.z*10
+    );
+    camera.lookAt(player.position.x,0,player.position.z);
   } else {
     player.position.set(playerX,0,0);
     camera.position.set(playerX,6.4,11);
     camera.lookAt(0,0,-10);
   }
-  scene.add(player);
 
-  if(mode==="rivals"||mode==="duel") {
-    rivalCar=createCar(3,false);
-    rivalCar.scale.set(.94,.94,.94);
-    rivalCar.userData.speed=cars[data.selected].speed/3.6*(mode==="duel"?.92:.96);
-    rivalCar.position.set(LANE_CENTERS[data.driveSide==="left"?0:3],0,-38);
-    scene.add(rivalCar);
-  }
+  scene.add(player);
 
   showScreen(null);
   $("gameHUD").classList.remove("hidden");
-  $("timerLabel").classList.toggle("hidden",!["time","survival","maximumDrift","duel","rivals","police","kingCorners","timeTrial"].includes(mode));
+
+  $("timerLabel").classList.toggle(
+    "hidden",
+    !["time","survival","police","kingCorners"].includes(mode)
+  );
+
   $("modeHint").textContent=modeNames[mode]||"";
-  if(mode==="night") toast("НОЧНОЙ ЗАЕЗД · ВКЛЮЧЕНЫ ФАРЫ");
+
   if(mode==="kingCorners") toast("КРУГОВАЯ ТРАССА · НАБИРАЙ ОЧКИ ДРИФТОМ");
   if(mode==="police") toast("ПОЛИЦИЯ УЖЕ ИЩЕТ ТЕБЯ!");
+
   $("pauseScreen").classList.add("hidden");
   $("resultScreen").classList.add("hidden");
 
@@ -573,15 +762,23 @@ function spawnTraffic() {
   const playerRight=data.driveSide!=="left";
   const ownLanes=playerRight?[2,3]:[0,1];
   const oppositeLanes=playerRight?[0,1]:[2,3];
-  const oncoming=!(["duel","rivals","kingCorners"].includes(mode))&&Math.random()<.38;
+  const oncoming=Math.random()<.38;
   const lanes=oncoming?oppositeLanes:ownLanes;
   const laneIndex=lanes[Math.floor(Math.random()*lanes.length)];
+
   const npc=createCar(Math.floor(Math.random()*cars.length),false);
   npc.scale.set(.92,.92,.92);
-  npc.position.set(LANE_CENTERS[laneIndex],0,oncoming?-115-Math.random()*25:-90-Math.random()*30);
+  npc.position.set(
+    LANE_CENTERS[laneIndex],
+    0,
+    oncoming?-115-Math.random()*25:-90-Math.random()*30
+  );
   npc.userData.speed=oncoming?25+Math.random()*25:8+Math.random()*15;
-  npc.userData.passed=false;npc.userData.oncoming=oncoming;
-  scene.add(npc);traffic.push(npc);
+  npc.userData.passed=false;
+  npc.userData.oncoming=oncoming;
+
+  scene.add(npc);
+  traffic.push(npc);
 }
 
 function addSmoke() {
@@ -632,8 +829,8 @@ function addDriftMark() {
 
 function finishRun(reason) {
   if(!running) return;
-  setEngineAudio(false);
 
+  setEngineAudio(false);
   running=false;
 
   data.coins+=runCoins;
@@ -660,7 +857,7 @@ function updateHUD() {
   $("distance").textContent=Math.floor(distance)+" м";
   $("levelLabel").textContent="УРОВЕНЬ "+level;
 
-  if(["time","survival","maximumDrift","duel","rivals","police","kingCorners","timeTrial"].includes(mode)) {
+  if(["time","survival","police","kingCorners"].includes(mode)) {
     $("timerLabel").textContent=Math.ceil(timeLeft);
   }
 }
@@ -669,19 +866,29 @@ function updateGame(dt) {
   if(!running||paused) return;
 
   elapsed+=dt;
-  if(engineOsc&&audioCtx){
+
+  if(engineOsc&&audioCtx) {
     const rpm=42+speed*2.25;
     engineOsc.frequency.setTargetAtTime(rpm,audioCtx.currentTime,.07);
-    const secondTone=mode==="police"?620+Math.sin(elapsed*8)*150:rpm*2.02;
+    const secondTone=mode==="police"
+      ?620+Math.sin(elapsed*8)*150
+      :rpm*2.02;
     engineOsc2.frequency.setTargetAtTime(secondTone,audioCtx.currentTime,.09);
     setEngineAudio(true);
   }
 
-  if(["time","survival","maximumDrift","duel","rivals","police","kingCorners","timeTrial"].includes(mode)) {
+  if(["time","survival","police","kingCorners"].includes(mode)) {
     timeLeft-=dt;
+
     if(timeLeft<=0) {
       timeLeft=0;
-      finishRun(mode==="survival"?"ТЫ ВЫЖИЛ!":mode==="maximumDrift"?"ЗАЕЗД ОКОНЧЕН · ДРИФТ: "+Math.floor(driftScore):mode==="police"?"ПОЛИЦИЯ НЕ ОТСТАЛА!":mode==="kingCorners"?"ЗАЕЗД ОКОНЧЕН · ОЧКИ ДРИФТА: "+Math.floor(driftScore):mode==="rivals"||mode==="duel"?"СОПЕРНИК ПОБЕДИЛ!":mode==="time"?"ЗАЕЗД ОКОНЧЕН!":"ВРЕМЯ ВЫШЛО");
+      finishRun(
+        mode==="survival"?"ТЫ ВЫЖИЛ!":
+        mode==="police"?"ПОЛИЦИЯ НЕ ОТСТАЛА!":
+        mode==="kingCorners"
+          ?"ЗАЕЗД ОКОНЧЕН · ОЧКИ ДРИФТА: "+Math.floor(driftScore)
+          :"ЗАЕЗД ОКОНЧЕН!"
+      );
       return;
     }
   }
@@ -706,31 +913,87 @@ function updateGame(dt) {
   const turnRate=.085+spec.handling/1000;
 
   if(mode==="kingCorners") {
-    kingRadius=THREE.MathUtils.clamp(kingRadius+input*dt*4,13.2,20.8);
+    kingRadius=THREE.MathUtils.clamp(
+      kingRadius+input*dt*4,
+      13.2,
+      20.8
+    );
+
     kingAngle-=((speed/Math.max(maxSpeed,1))*2.2)*dt;
     playerX=Math.sin(kingAngle)*kingRadius;
-    player.position.set(playerX,0,Math.cos(kingAngle)*kingRadius);
+    player.position.set(
+      playerX,
+      0,
+      Math.cos(kingAngle)*kingRadius
+    );
     player.rotation.y=kingAngle+Math.PI/2-input*(isDrifting?.28:.08);
     player.rotation.z=-input*(isDrifting?.13:.025);
+  } else if(isCircuitTrack()&&circuitCurve) {
+    circuitLane=THREE.MathUtils.clamp(
+      circuitLane+input*dt*5*driftFactor,
+      -ROAD_WIDTH/2+1.3,
+      ROAD_WIDTH/2-1.3
+    );
+
+    circuitProgress=(
+      circuitProgress+(speed*dt/Math.max(circuitLength,1))
+    )%1;
+
+    const pt=circuitCurve.getPointAt(circuitProgress);
+    const tan=circuitCurve.getTangentAt(circuitProgress);
+    const nx=-tan.z,nz=tan.x;
+
+    playerX=pt.x+nx*circuitLane;
+    player.position.set(
+      playerX,
+      0,
+      pt.z+nz*circuitLane
+    );
+
+    player.rotation.y=Math.atan2(-tan.x,-tan.z)-input*(isDrifting?.16:.035);
+    player.rotation.z=-input*(isDrifting?.12:.025);
   } else {
-    playerX+=input*turnRate*driftFactor*(speed/Math.max(maxSpeed,1))*dt*18;
-    // Four fully drivable lanes: crossing the painted center line is allowed.
-    playerX=THREE.MathUtils.clamp(playerX,-ROAD_WIDTH/2+1,ROAD_WIDTH/2-1);
+    playerX+=input*turnRate*driftFactor*
+      (speed/Math.max(maxSpeed,1))*dt*18;
+
+    // Четыре полосы свободны для движения и обгона.
+    // Центральная линия не является препятствием.
+    playerX=THREE.MathUtils.clamp(
+      playerX,
+      -ROAD_WIDTH/2+1,
+      ROAD_WIDTH/2-1
+    );
+
     const targetAngle=-input*(isDrifting?.42:.13);
-    player.rotation.y=THREE.MathUtils.lerp(player.rotation.y,targetAngle,dt*5);
-    player.position.x=THREE.MathUtils.lerp(player.position.x,playerX,dt*8);
-    player.rotation.z=THREE.MathUtils.lerp(player.rotation.z,-input*(isDrifting?.12:.025),dt*5);
+    player.rotation.y=THREE.MathUtils.lerp(
+      player.rotation.y,
+      targetAngle,
+      dt*5
+    );
+    player.position.x=THREE.MathUtils.lerp(
+      player.position.x,
+      playerX,
+      dt*8
+    );
+    player.rotation.z=THREE.MathUtils.lerp(
+      player.rotation.z,
+      -input*(isDrifting?.12:.025),
+      dt*5
+    );
   }
 
   const forward=speed*dt;
-
   distance+=forward;
   score+=forward*(isDrifting?1.5:.35);
 
   if(isDrifting&&speed>10&&Math.abs(input)>.25) {
     driftTime+=dt;
     score+=dt*28;
-    if(mode==="maximumDrift"||mode==="kingCorners") driftScore+=dt*(speed*2.2+Math.abs(input)*35);
+
+    if(mode==="kingCorners") {
+      driftScore+=dt*(speed*2.2+Math.abs(input)*35);
+    }
+
     addSmoke();
 
     if(Math.floor(driftTime/2)>Math.floor((driftTime-dt)/2)) {
@@ -743,8 +1006,8 @@ function updateGame(dt) {
     driftTime=Math.max(0,driftTime-dt*2);
   }
 
-  // Движение разметки дороги
-  if(mode!=="kingCorners") {
+  // Движение разметки прямой дороги.
+  if(!isCircuitDrive()) {
     road.children.forEach(obj=>{
       if(obj.position.y===.025||obj.userData.roadMark) {
         obj.position.z+=speed*dt;
@@ -755,8 +1018,11 @@ function updateGame(dt) {
 
   spawnTimer-=dt;
 
-  if(mode!=="kingCorners"&&spawnTimer<=0) {
-    const trafficFactor=data.trafficAmount==="high"?1.45:data.trafficAmount==="low"?.68:1;
+  if(!isCircuitDrive()&&spawnTimer<=0) {
+    const trafficFactor=data.trafficAmount==="high"
+      ?1.45
+      :data.trafficAmount==="low"?.68:1;
+
     spawnTraffic();
     spawnTimer=Math.max(.55,(2.35-speed*.018)/trafficFactor);
   }
@@ -764,7 +1030,11 @@ function updateGame(dt) {
   for(let i=traffic.length-1;i>=0;i--) {
     const npc=traffic[i];
 
-    npc.position.z+=(npc.userData.oncoming?(speed+npc.userData.speed):Math.max(2,speed-npc.userData.speed))*dt;
+    npc.position.z+=(
+      npc.userData.oncoming
+        ?speed+npc.userData.speed
+        :Math.max(2,speed-npc.userData.speed)
+    )*dt;
 
     if(
       Math.abs(npc.position.z-player.position.z)<2.8&&
@@ -788,8 +1058,10 @@ function updateGame(dt) {
     }
   }
 
-  // Only the outer road edges are solid; the center marking is crossable.
-  const roadEdge=mode!=="kingCorners"&&Math.abs(playerX)>ROAD_WIDTH/2-1.15;
+  // На дороге нет физической перегородки между полосами.
+  const roadEdge=!isCircuitDrive()&&
+    Math.abs(playerX)>ROAD_WIDTH/2-1.15;
+
   if(roadEdge) {
     speed*=.92;
     score=Math.max(0,score-2);
@@ -797,13 +1069,12 @@ function updateGame(dt) {
     toast("КРАЙ ДОРОГИ!");
   }
 
-  if(mode!=="kingCorners") scenery.forEach(obj=>{
-    obj.position.z+=speed*dt;
-
-    if(obj.position.z>25) {
-      obj.position.z-=350;
-    }
-  });
+  if(!isCircuitDrive()) {
+    scenery.forEach(obj=>{
+      obj.position.z+=speed*dt;
+      if(obj.position.z>25) obj.position.z-=350;
+    });
+  }
 
   for(let i=particles.length-1;i>=0;i--) {
     const p=particles[i];
@@ -821,24 +1092,33 @@ function updateGame(dt) {
     }
   }
 
-  if(rivalCar&&(mode==="rivals"||mode==="duel")) {
-    rivalCar.position.z+=(speed-rivalCar.userData.speed)*dt;
-    if(rivalCar.position.z>4) {
-      finishRun("ТЫ ОБОГНАЛ СОПЕРНИКА!");
-      return;
-    }
-    if(rivalCar.position.z< -145) {
-      finishRun("СОПЕРНИК ВЫРВАЛСЯ ВПЕРЁД!");
-      return;
-    }
-  }
-
   if(mode==="police"&&distance>120&&!policeCar) {
     policeCar=createCar(3,false);
     policeCar.scale.set(.88,.88,.88);
-    policeCar.position.set(playerX+(data.driveSide==="left"?-2.4:2.4),0,60);
-    const redLight=new THREE.Mesh(new THREE.BoxGeometry(.38,.16,.22),new THREE.MeshStandardMaterial({color:0xff2020,emissive:0xff0000,emissiveIntensity:2}));
-    const blueLight=new THREE.Mesh(new THREE.BoxGeometry(.38,.16,.22),new THREE.MeshStandardMaterial({color:0x206bff,emissive:0x0044ff,emissiveIntensity:2}));
+    policeCar.position.set(
+      playerX+(data.driveSide==="left"?-2.4:2.4),
+      0,
+      60
+    );
+
+    const redLight=new THREE.Mesh(
+      new THREE.BoxGeometry(.38,.16,.22),
+      new THREE.MeshStandardMaterial({
+        color:0xff2020,
+        emissive:0xff0000,
+        emissiveIntensity:2
+      })
+    );
+
+    const blueLight=new THREE.Mesh(
+      new THREE.BoxGeometry(.38,.16,.22),
+      new THREE.MeshStandardMaterial({
+        color:0x206bff,
+        emissive:0x0044ff,
+        emissiveIntensity:2
+      })
+    );
+
     redLight.position.set(-.25,1.58,0);
     blueLight.position.set(.25,1.58,0);
     policeCar.add(redLight,blueLight);
@@ -846,19 +1126,39 @@ function updateGame(dt) {
     policeCar.userData.blueLight=blueLight;
     scene.add(policeCar);
   }
+
   if(policeCar&&mode==="police") {
     policeCar.position.z-=dt*(speed*.92+12);
-    policeCar.position.x=THREE.MathUtils.lerp(policeCar.position.x,playerX+Math.sin(elapsed*2)*.55,dt*.55);
+    policeCar.position.x=THREE.MathUtils.lerp(
+      policeCar.position.x,
+      playerX+Math.sin(elapsed*2)*.55,
+      dt*.55
+    );
     policeCar.rotation.y=Math.sin(elapsed*8)*.025;
-    policeCar.userData.redLight.material.emissiveIntensity=1+Math.max(0,Math.sin(elapsed*12))*3;
-    policeCar.userData.blueLight.material.emissiveIntensity=1+Math.max(0,Math.sin(elapsed*12+Math.PI))*3;
-    if(Math.abs(policeCar.position.z)<3.5&&Math.abs(policeCar.position.x-playerX)<2){finishRun("ПОЛИЦИЯ ДОГНАЛА!");return;}
+
+    policeCar.userData.redLight.material.emissiveIntensity=
+      1+Math.max(0,Math.sin(elapsed*12))*3;
+    policeCar.userData.blueLight.material.emissiveIntensity=
+      1+Math.max(0,Math.sin(elapsed*12+Math.PI))*3;
+
+    if(
+      Math.abs(policeCar.position.z)<3.5&&
+      Math.abs(policeCar.position.x-playerX)<2
+    ) {
+      finishRun("ПОЛИЦИЯ ДОГНАЛА!");
+      return;
+    }
   }
-  if(mode==="maximumDrift"&&driftScore>=modeTarget){finishRun("ДРИФТ-ЦЕЛЬ ВЫПОЛНЕНА!");return;}
-  if(mode==="kingCorners"&&driftScore>=modeTarget){finishRun("ТЫ КОРОЛЬ ПОВОРОТОВ!");return;}
-  if(mode==="police"&&distance>=modeTarget){finishRun("ТЫ УШЁЛ ОТ ПОЛИЦИИ!");return;}
-  if((mode==="timeTrial"||mode==="longDistance")&&distance>=modeTarget){finishRun("ДИСТАНЦИЯ ПРОЙДЕНА!");return;}
-  if(mode==="trafficMaster"&&runOvertakes>=20){finishRun("ТЫ МАСТЕР ТРАФИКА!");return;}
+
+  if(mode==="kingCorners"&&driftScore>=modeTarget) {
+    finishRun("ТЫ КОРОЛЬ ПОВОРОТОВ!");
+    return;
+  }
+
+  if(mode==="police"&&distance>=modeTarget) {
+    finishRun("ТЫ УШЁЛ ОТ ПОЛИЦИИ!");
+    return;
+  }
 
   const newLevel=1+Math.floor(distance/500);
 
@@ -871,12 +1171,40 @@ function updateGame(dt) {
   if(mode==="kingCorners") {
     const behindX=Math.sin(kingAngle+Math.PI/2)*10;
     const behindZ=Math.cos(kingAngle+Math.PI/2)*10;
-    camera.position.x=THREE.MathUtils.lerp(camera.position.x,player.position.x+behindX,dt*3);
-    camera.position.z=THREE.MathUtils.lerp(camera.position.z,player.position.z+behindZ,dt*3);
+
+    camera.position.x=THREE.MathUtils.lerp(
+      camera.position.x,
+      player.position.x+behindX,
+      dt*3
+    );
+    camera.position.z=THREE.MathUtils.lerp(
+      camera.position.z,
+      player.position.z+behindZ,
+      dt*3
+    );
     camera.position.y=7+Math.min(speed/100,1.2);
     camera.lookAt(0,0,0);
+  } else if(isCircuitTrack()&&circuitCurve) {
+    const tangent=circuitCurve.getTangentAt(circuitProgress);
+
+    camera.position.x=THREE.MathUtils.lerp(
+      camera.position.x,
+      player.position.x-tangent.x*10,
+      dt*3
+    );
+    camera.position.z=THREE.MathUtils.lerp(
+      camera.position.z,
+      player.position.z-tangent.z*10,
+      dt*3
+    );
+    camera.position.y=6.5+Math.min(speed/100,1.2);
+    camera.lookAt(player.position.x,0,player.position.z);
   } else {
-    camera.position.x=THREE.MathUtils.lerp(camera.position.x,playerX*.28,dt*2);
+    camera.position.x=THREE.MathUtils.lerp(
+      camera.position.x,
+      playerX*.28,
+      dt*2
+    );
     camera.position.y=6.4+Math.min(speed/100,1.5);
     camera.lookAt(playerX*.25,.3,-10);
   }
@@ -983,25 +1311,73 @@ function bindUI() {
       return;
     }
 
-    const selections={spoiler:Number($("spoiler").value),bodykit:Number($("bodykit").value),wheels:Number($("wheels").value)};
-    const costs={spoiler:[0,700,1600],bodykit:[0,900,1900],wheels:[0,600,1300]};
+    const selections={
+      spoiler:Number($("spoiler").value),
+      bodykit:Number($("bodykit").value),
+      wheels:Number($("wheels").value)
+    };
+
+    const costs={
+      spoiler:[0,700,1600],
+      bodykit:[0,900,1900],
+      wheels:[0,600,1300]
+    };
+
     let bill=0;
-    for(const [part,value] of Object.entries(selections)) if(value>(Number(data[part][carIndex]||0))) bill+=costs[part][value];
-    if(data.coins<bill){toast("Не хватает монет на детали!");return;}
+
+    for(const [part,value] of Object.entries(selections)) {
+      if(value>Number(data[part][carIndex]||0)) {
+        bill+=costs[part][value];
+      }
+    }
+
+    if(data.coins<bill) {
+      toast("Не хватает монет на детали!");
+      return;
+    }
+
     data.coins-=bill;
     data.paint[carIndex]=$("paint").value;
-    for(const [part,value] of Object.entries(selections)) data[part][carIndex]=String(value);
+
+    for(const [part,value] of Object.entries(selections)) {
+      data[part][carIndex]=String(value);
+    }
 
     save();
     refreshGarageCar();
-    toast(bill?`ТЮНИНГ УСТАНОВЛЕН · −${bill} 🪙`:"ТЮНИНГ ПРИМЕНЁН!");
+    toast(bill
+      ?`ТЮНИНГ УСТАНОВЛЕН · −${bill} 🪙`
+      :"ТЮНИНГ ПРИМЕНЁН!"
+    );
   };
 
   $("trackPlay").onclick=()=>showScreen("modeScreen");
 
-  $("driveSide").onchange=()=>{data.driveSide=$("driveSide").value;save();};
+  $("driveSide").onchange=()=>{
+    data.driveSide=$("driveSide").value;
+    save();
+  };
+
+  // Оставляем только пять режимов с отдельными задачами.
+  const workingModes=new Set([
+    "endless",
+    "time",
+    "survival",
+    "police",
+    "kingCorners"
+  ]);
+
   document.querySelectorAll("[data-mode]").forEach(button=>{
-    button.onclick=()=>{data.driveSide=$("driveSide").value;save();startGame(button.dataset.mode);};
+    if(!workingModes.has(button.dataset.mode)) {
+      button.remove();
+      return;
+    }
+
+    button.onclick=()=>{
+      data.driveSide=$("driveSide").value;
+      save();
+      startGame(button.dataset.mode);
+    };
   });
 
   $("pauseBtn").onclick=pauseGame;
